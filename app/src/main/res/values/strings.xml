@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RAM Recents</string>
+    <string name="action_restart_launcher">Restart Launcher</string>
+    <string name="restarting_launcher">Restarting launcher...</string>
+    <string name="launcher_restarted">Launcher restarted successfully!</string>
+    <string name="launcher_restart_failed">Failed to restart launcher automatically. Please restart manually or grant root.</string>
 </resources>

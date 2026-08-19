@@ -6,17 +6,20 @@ Built for **AxionOS** and other AOSP-based custom ROMs using **Pulse Launcher** 
 
 ## Features
 
-- Per-app RAM (PSS) shown as a badge on each recents card
-- Color-coded: green (light) -> yellow -> orange -> red (heavy)
-- Configurable badge position (5 options)
-- Adjustable text size and background opacity
-- Toggle on/off from settings
-- Minimal performance impact
-- Works on Android 12+ (API 31+)
+- **Per-App RAM (PSS)** shown as a sleek badge on each recents card
+- **Color-Coded**: green (light) -> lime -> yellow -> orange -> red (heavy)
+- **High-Performance**: Non-blocking background memory fetching with in-memory caching for silky smooth 120Hz recents scrolling
+- **Instant Launcher Restart**: Quick-action restart icon in the top corner to apply changes immediately
+- **Hide from Launcher**: Option to hide the app icon from home screens and app drawers (accessible via LSPosed Manager)
+- **Customizable**:
+  - Badge position (5 options: Bottom End, Bottom Start, Top End, Top Start, Center)
+  - Adjustable text size and background opacity
+  - Toggle color-coded text or solid white
+- **Works on Android 12+ (API 31+)**
 
 ## Requirements
 
-- Rooted Android device
+- Rooted Android device (Magisk / KernelSU / APatch)
 - LSPosed (Zygisk) or EdXposed
 - Android 12+ (API 31+)
 - AOSP-based ROM (AxionOS, LineageOS, PixelOS, etc.)
@@ -26,18 +29,18 @@ Built for **AxionOS** and other AOSP-based custom ROMs using **Pulse Launcher** 
 1. Install the APK
 2. Open **LSPosed Manager** -> **Modules**
 3. Enable **RAM Recents**
-4. Set scope to **com.android.launcher3**
-5. Reboot
-6. Open Recents to see per-app RAM badges
+4. Set scope to **com.android.launcher3** (or your launcher)
+5. Reboot (or click the restart icon in the app)
+6. Open Recents to see per-app RAM badges 🎉
 
 ## How It Works
 
 On Android 12+, the Recents screen (RecentsView, TaskView) runs inside the **Launcher process**, not SystemUI. This module hooks into the launcher to:
 
-1. Intercept `TaskView.bind()` to detect each app card
-2. Extract the package name from the Task object
-3. Query `ActivityManager.getProcessMemoryInfo()` for real-time PSS RAM
-4. Overlay a color-coded badge on each card
+1. Intercept `TaskView.bind()` and `RecentsView` layout events to detect each app card
+2. Extract the package name from the Task object with 5 fallback reflection strategies
+3. Query `ActivityManager.getProcessMemoryInfo()` in a background worker for real-time PSS RAM
+4. Overlay a color-coded badge on each card without causing UI frame drops
 
 ## Build
 

@@ -24,11 +24,25 @@
             android:name=".SettingsActivity"
             android:label="RAM Recents Settings"
             android:exported="true">
+            <!-- Allows LSPosed Manager to launch module settings directly -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
+
+        <!-- Activity alias for Launcher / App Drawer icon (can be enabled/disabled dynamically) -->
+        <activity-alias
+            android:name=".SettingsLauncherAlias"
+            android:targetActivity=".SettingsActivity"
+            android:label="RAM Recents"
+            android:icon="@drawable/ic_ram"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
     </application>
 </manifest>

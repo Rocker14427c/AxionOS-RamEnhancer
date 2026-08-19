@@ -41,6 +41,16 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="General">
+
+        <SwitchPreference
+            android:key="hide_from_launcher"
+            android:title="Hide from launcher"
+            android:summary="Hide app icon from home screens and app drawers (open via LSPosed Manager)"
+            android:defaultValue="false" />
+
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="Debug">
 
         <SwitchPreference

@@ -40,7 +40,7 @@ if [ -f "$APK" ]; then
     echo "  1. Transfer APK to your phone"
     echo "  2. Install the APK"
     echo "  3. Open LSPosed → Modules → Enable 'RAM Recents'"
-    echo "  4. Set scope to: com.android.systemui"
+    echo "  4. Set scope to: com.android.launcher3"
     echo "  5. Reboot"
     echo "  6. Open Recents and enjoy! 🎉"
 else
