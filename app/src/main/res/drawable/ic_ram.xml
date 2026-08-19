@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- RAM chip icon -->
+    <path
+        android:fillColor="#4CAF50"
+        android:pathData="M8,12 L40,12 C42.2,12 44,13.8 44,16 L44,32 C44,34.2 42.2,36 40,36 L8,36 C5.8,36 4,34.2 4,32 L4,16 C4,13.8 5.8,12 8,12 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,20 L36,20 L36,28 L12,28 Z" />
+    <!-- Pins top -->
+    <path
+        android:fillColor="#388E3C"
+        android:pathData="M14,8 L16,8 L16,12 L14,12 Z M20,8 L22,8 L22,12 L20,12 Z M26,8 L28,8 L28,12 L26,12 Z M32,8 L34,8 L34,12 L32,12 Z" />
+    <!-- Pins bottom -->
+    <path
+        android:fillColor="#388E3C"
+        android:pathData="M14,36 L16,36 L16,40 L14,40 Z M20,36 L22,36 L22,40 L20,40 Z M26,36 L28,36 L28,40 L26,40 Z M32,36 L34,36 L34,40 L32,40 Z" />
+    <!-- Memory text -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M15,22 L15,26 L17,26 L17,24 L18,24 L18,26 L20,26 L20,22 L18,22 L18,24 L17,24 L17,22 Z M22,22 L22,26 L24,26 L24,24 L25,24 L25,26 L27,26 L27,22 L25,22 L25,24 L24,24 L24,22 Z M29,22 L29,26 L31,26 L31,24 L32,24 L32,26 L34,26 L34,22 L32,22 L32,24 L31,24 L31,22 Z" />
+</vector>

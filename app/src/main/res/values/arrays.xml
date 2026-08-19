@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        CRITICAL: Hook the LAUNCHER, not SystemUI.
+        In Android 12+, RecentsView/TaskView live inside the launcher process.
+        AxionOS Pulse Launcher = com.android.launcher3
+    -->
+    <string-array name="xposed_scope">
+        <item>com.android.launcher3</item>
+    </string-array>
+</resources>

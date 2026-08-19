@@ -1,0 +1,13 @@
+buildscript {
+    ext {
+        compileSdk = 34
+        minSdk = 31
+        targetSdk = 34
+        xposedVersion = "82"
+    }
+}
+
+plugins {
+    id 'com.android.application' version '8.2.2' apply false
+    id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+}

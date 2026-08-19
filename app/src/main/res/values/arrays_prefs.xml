@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Badge Position -->
+    <string-array name="position_entries">
+        <item>Bottom End (default)</item>
+        <item>Bottom Start</item>
+        <item>Top End</item>
+        <item>Top Start</item>
+        <item>Center</item>
+    </string-array>
+    <string-array name="position_values">
+        <item>bottom_end</item>
+        <item>bottom_start</item>
+        <item>top_end</item>
+        <item>top_start</item>
+        <item>center</item>
+    </string-array>
+
+    <!-- Text Size -->
+    <string-array name="size_entries">
+        <item>Small (7sp)</item>
+        <item>Default (9sp)</item>
+        <item>Medium (11sp)</item>
+        <item>Large (13sp)</item>
+    </string-array>
+    <string-array name="size_values">
+        <item>7</item>
+        <item>9</item>
+        <item>11</item>
+        <item>13</item>
+    </string-array>
+
+    <!-- Opacity -->
+    <string-array name="opacity_entries">
+        <item>Light (100)</item>
+        <item>Medium (140)</item>
+        <item>Default (180)</item>
+        <item>Heavy (220)</item>
+        <item>Solid (255)</item>
+    </string-array>
+    <string-array name="opacity_values">
+        <item>100</item>
+        <item>140</item>
+        <item>180</item>
+        <item>220</item>
+        <item>255</item>
+    </string-array>
+</resources>

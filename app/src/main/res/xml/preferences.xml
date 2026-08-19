@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:title="RAM Badge Settings">
+
+        <SwitchPreference
+            android:key="ram_badge_enabled"
+            android:title="Show RAM Badge"
+            android:summary="Display per-app RAM usage on each recents card"
+            android:defaultValue="true" />
+
+        <ListPreference
+            android:key="badge_position"
+            android:title="Badge Position"
+            android:summary="Where to show the RAM badge on the card"
+            android:entries="@array/position_entries"
+            android:entryValues="@array/position_values"
+            android:defaultValue="bottom_end" />
+
+        <ListPreference
+            android:key="badge_text_size"
+            android:title="Text Size"
+            android:summary="Font size of the RAM badge"
+            android:entries="@array/size_entries"
+            android:entryValues="@array/size_values"
+            android:defaultValue="9" />
+
+        <ListPreference
+            android:key="badge_bg_opacity"
+            android:title="Background Opacity"
+            android:summary="Transparency of the badge background"
+            android:entries="@array/opacity_entries"
+            android:entryValues="@array/opacity_values"
+            android:defaultValue="180" />
+
+        <SwitchPreference
+            android:key="badge_color_coded"
+            android:title="Color Coded Text"
+            android:summary="Green = low, Yellow = medium, Red = high RAM usage"
+            android:defaultValue="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Debug">
+
+        <SwitchPreference
+            android:key="debug_logging"
+            android:title="Debug Logging"
+            android:summary="Log debug info (check LSPosed logs)"
+            android:defaultValue="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>
