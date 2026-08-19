@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RAM Recents</string>
-    <string name="action_restart_launcher">Restart Launcher</string>
-    <string name="restarting_launcher">Restarting launcher...</string>
-    <string name="launcher_restarted">Launcher restarted successfully!</string>
-    <string name="launcher_restart_failed">Failed to restart launcher automatically. Please restart manually or grant root.</string>
+    <string name="action_soft_reboot">Soft Reboot</string>
+    <string name="soft_reboot_title">Soft Reboot</string>
+    <string name="soft_reboot_confirm_message">Are you sure you want to perform a soft reboot?</string>
+    <string name="soft_rebooting">Performing soft reboot...</string>
+    <string name="soft_reboot_failed">Failed to soft reboot. Please grant root permissions.</string>
 </resources>

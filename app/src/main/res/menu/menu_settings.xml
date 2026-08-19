@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:id="@+id/action_restart_launcher"
+        android:id="@+id/action_soft_reboot"
         android:icon="@drawable/ic_restart"
-        android:title="@string/action_restart_launcher"
+        android:title="@string/action_soft_reboot"
         android:showAsAction="always" />
 </menu>

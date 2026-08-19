@@ -1,6 +1,6 @@
 package com.ramrecents
 
-import android.app.ActivityManager
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.preference.ListPreference
-import android.preference.Preference
 import android.preference.PreferenceActivity
 import android.preference.PreferenceFragment
 import android.preference.SwitchPreference
@@ -40,35 +39,36 @@ class SettingsActivity : PreferenceActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
-            R.id.action_restart_launcher -> {
-                restartLauncher()
+            R.id.action_soft_reboot -> {
+                showSoftRebootDialog()
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
     }
 
-    private fun restartLauncher() {
-        Toast.makeText(this, getString(R.string.restarting_launcher), Toast.LENGTH_SHORT).show()
+    private fun showSoftRebootDialog() {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.soft_reboot_title))
+            .setMessage(getString(R.string.soft_reboot_confirm_message))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                performSoftReboot()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun performSoftReboot() {
+        Toast.makeText(this, getString(R.string.soft_rebooting), Toast.LENGTH_SHORT).show()
 
         executor.execute {
-            val launcherPackages = listOf(
-                "com.android.launcher3",
-                "com.google.android.apps.nexuslauncher",
-                "com.android.launcher",
-                "com.android.quickstep",
-                "com.miui.home",
-                "com.sec.android.app.launcher"
-            )
-
             var rootSuccess = false
             try {
                 val process = Runtime.getRuntime().exec("su")
                 DataOutputStream(process.outputStream).use { os ->
-                    for (pkg in launcherPackages) {
-                        os.writeBytes("pkill -f -9 $pkg\n")
-                        os.writeBytes("am force-stop $pkg\n")
-                    }
+                    os.writeBytes("setprop ctl.restart zygote\n")
+                    os.writeBytes("setprop ctl.restart zygote_secondary\n")
+                    os.writeBytes("killall -9 zygote 2>/dev/null || pkill -9 -f zygote 2>/dev/null || true\n")
                     os.writeBytes("exit\n")
                     os.flush()
                 }
@@ -80,22 +80,14 @@ class SettingsActivity : PreferenceActivity() {
                 rootSuccess = false
             }
 
-            // Fallback for non-root / direct kill
             if (!rootSuccess) {
-                try {
-                    val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                    for (pkg in launcherPackages) {
-                        am?.killBackgroundProcesses(pkg)
-                    }
-                } catch (_: Exception) {}
-            }
-
-            mainHandler.post {
-                Toast.makeText(
-                    this@SettingsActivity,
-                    if (rootSuccess) getString(R.string.launcher_restarted) else getString(R.string.launcher_restarted),
-                    Toast.LENGTH_SHORT
-                ).show()
+                mainHandler.post {
+                    Toast.makeText(
+                        this@SettingsActivity,
+                        getString(R.string.soft_reboot_failed),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }
