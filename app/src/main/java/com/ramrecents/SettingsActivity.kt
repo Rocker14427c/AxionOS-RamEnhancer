@@ -21,7 +21,9 @@ import java.util.concurrent.Executors
 
 class SettingsActivity : PreferenceActivity() {
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "Settings-Worker").apply { isDaemon = true }
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,36 +41,37 @@ class SettingsActivity : PreferenceActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
-            R.id.action_soft_reboot -> {
-                showSoftRebootDialog()
+            R.id.action_reboot -> {
+                showRebootDialog()
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
     }
 
-    private fun showSoftRebootDialog() {
+    private fun showRebootDialog() {
         AlertDialog.Builder(this)
-            .setTitle(getString(R.string.soft_reboot_title))
-            .setMessage(getString(R.string.soft_reboot_confirm_message))
+            .setTitle(getString(R.string.reboot_title))
+            .setMessage(getString(R.string.reboot_confirm_message))
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                performSoftReboot()
+                performReboot()
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun performSoftReboot() {
-        Toast.makeText(this, getString(R.string.soft_rebooting), Toast.LENGTH_SHORT).show()
+    private fun performReboot() {
+        Toast.makeText(this, getString(R.string.rebooting), Toast.LENGTH_SHORT).show()
 
         executor.execute {
             var rootSuccess = false
             try {
                 val process = Runtime.getRuntime().exec("su")
                 DataOutputStream(process.outputStream).use { os ->
-                    os.writeBytes("setprop ctl.restart zygote\n")
-                    os.writeBytes("setprop ctl.restart zygote_secondary\n")
-                    os.writeBytes("killall -9 zygote 2>/dev/null || pkill -9 -f zygote 2>/dev/null || true\n")
+                    // Standard Android framework reboot commands
+                    os.writeBytes("svc power reboot\n")
+                    os.writeBytes("reboot\n")
+                    os.writeBytes("setprop sys.powerctl reboot\n")
                     os.writeBytes("exit\n")
                     os.flush()
                 }
@@ -84,7 +87,7 @@ class SettingsActivity : PreferenceActivity() {
                 mainHandler.post {
                     Toast.makeText(
                         this@SettingsActivity,
-                        getString(R.string.soft_reboot_failed),
+                        getString(R.string.reboot_failed),
                         Toast.LENGTH_LONG
                     ).show()
                 }

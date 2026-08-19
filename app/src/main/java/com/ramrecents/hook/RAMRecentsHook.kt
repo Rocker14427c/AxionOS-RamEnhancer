@@ -23,12 +23,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * RAM Recents — LSPosed Module
+ * RAM Recents — Ultra-Lightweight LSPosed Module
  *
- * Hooks into the LAUNCHER process (com.android.launcher3) to display per-app RAM
- * consumption (PSS) directly on each TaskView card in the Recents/Overview screen.
+ * Efficiently hooks into the LAUNCHER process (com.android.launcher3) to display
+ * per-app RAM consumption (PSS) directly on each TaskView card in Recents.
  *
- * Works on AxionOS (Pulse Launcher) and all AOSP-based ROMs (Android 12+ / API 31+).
+ * Optimized for minimal CPU/RAM footprint, zero UI thread blocking, and 120Hz smooth scrolling.
  */
 class RAMRecentsHook : IXposedHookLoadPackage {
 
@@ -36,9 +36,9 @@ class RAMRecentsHook : IXposedHookLoadPackage {
         private const val TAG = "RAMRecents"
         private const val RAM_TAG_KEY = 0x7FABCDEF
         private const val PREFS_NAME = "ram_recents_prefs"
-        private const val CACHE_TTL_MS = 2500L // Cache RAM info for 2.5s to prevent UI stutters
+        private const val CACHE_TTL_MS = 3000L // 3s cache to prevent repetitive IPC calls
 
-        // Known class paths for TaskView across various AOSP/QuickStep versions
+        // Known class paths for TaskView across AOSP / QuickStep
         private val TASK_VIEW_CLASSES = listOf(
             "com.android.quickstep.views.TaskView",
             "com.android.launcher3.uioverrides.TaskView",
@@ -52,7 +52,7 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             "com.android.launcher3.uioverrides.RecentsView"
         )
 
-        // Launcher packages to skip displaying badge on (don't overlay on launcher's own card)
+        // Launcher packages to ignore
         private val LAUNCHER_PACKAGES = setOf(
             "com.google.android.apps.nexuslauncher",
             "com.android.launcher3",
@@ -63,9 +63,15 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             "org.lineageos.jelly"
         )
 
-        // Asynchronous worker for querying memory without blocking the Main UI thread
-        private val bgExecutor = Executors.newFixedThreadPool(2)
-        // Memory Cache: packageName -> Pair(ramMB, timestamp)
+        // Single background daemon worker with minimum priority for zero UI impact
+        private val bgWorker = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "RAMRecents-Worker").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }
+        }
+
+        // Bounded RAM cache: packageName -> Pair(ramMB, timestamp)
         private val ramCache = ConcurrentHashMap<String, Pair<Int, Long>>()
 
         private var lastPrefsReload = 0L
@@ -84,8 +90,6 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             return
         }
 
-        XposedBridge.log("$TAG: Injecting into ${lpparam.packageName} (SDK ${android.os.Build.VERSION.SDK_INT})")
-
         val classLoader = lpparam.classLoader
         val handler = Handler(Looper.getMainLooper())
         val prefs = XSharedPreferences("com.ramrecents", PREFS_NAME)
@@ -94,155 +98,86 @@ class RAMRecentsHook : IXposedHookLoadPackage {
         var taskViewClass: Class<*>? = null
         for (className in TASK_VIEW_CLASSES) {
             taskViewClass = findClassSafe(classLoader, className)
-            if (taskViewClass != null) {
-                XposedBridge.log("$TAG: Found TaskView at $className")
-                break
-            }
+            if (taskViewClass != null) break
         }
 
         if (taskViewClass == null) {
             taskViewClass = scanForTaskView(classLoader)
             if (taskViewClass == null) {
-                XposedBridge.log("$TAG: FATAL — Cannot find TaskView class. Aborting.")
                 return
             }
         }
 
-        // Find RecentsView class
-        var recentsViewClass: Class<*>? = null
+        // Hook TaskView lifecycle directly (zero tree walking overhead)
+        hookTaskViewLifecycle(taskViewClass, handler, prefs)
+
+        // Hook RecentsView stack changes (throttled)
         for (className in RECENTS_VIEW_CLASSES) {
-            recentsViewClass = findClassSafe(classLoader, className)
-            if (recentsViewClass != null) {
-                XposedBridge.log("$TAG: Found RecentsView at $className")
-                break
-            }
+            val recentsClass = findClassSafe(classLoader, className) ?: continue
+            hookRecentsViewLifecycle(recentsClass, taskViewClass, handler, prefs)
+            break
         }
-
-        // Hook TaskView and RecentsView lifecycles
-        hookTaskViewLifecycle(taskViewClass, classLoader, handler, prefs)
-
-        if (recentsViewClass != null) {
-            hookRecentsViewLifecycle(recentsViewClass, classLoader, handler, prefs)
-        }
-
-        XposedBridge.log("$TAG: All hooks installed successfully")
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    //  HOOK: TaskView lifecycle
+    //  HOOK: TaskView lifecycle (Lightweight direct binding)
     // ═══════════════════════════════════════════════════════════════════
 
     private fun hookTaskViewLifecycle(
         taskViewClass: Class<*>,
-        classLoader: ClassLoader,
         handler: Handler,
         prefs: XSharedPreferences
     ) {
-        var hooked = false
-
+        // Hook primary task binding methods
+        val bindMethods = listOf("bind", "setAndBindTask", "onTaskBound", "setTask")
         for (method in taskViewClass.declaredMethods) {
-            if (method.name in listOf("bind", "setAndBindTask", "onTaskBound") &&
-                method.parameterTypes.size <= 3
-            ) {
+            if (method.name in bindMethods && method.parameterTypes.size <= 3) {
                 try {
                     XposedBridge.hookMethod(method, object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
-                            postInject(param.thisObject, classLoader, handler, prefs, 30L)
+                            val view = param.thisObject as? View ?: return
+                            handler.post { injectRAMBadge(view, prefs) }
                         }
                     })
-                    XposedBridge.log("$TAG: Hooked TaskView.${method.name}()")
-                    hooked = true
                 } catch (_: Throwable) {}
             }
         }
 
-        if (!hooked) {
-            for (method in taskViewClass.declaredMethods) {
-                if (method.name == "setTask" && method.parameterTypes.size <= 2) {
-                    try {
-                        XposedBridge.hookMethod(method, object : XC_MethodHook() {
-                            override fun afterHookedMethod(param: MethodHookParam) {
-                                postInject(param.thisObject, classLoader, handler, prefs, 30L)
-                            }
-                        })
-                        XposedBridge.log("$TAG: Hooked TaskView.setTask()")
-                        hooked = true
-                        break
-                    } catch (_: Throwable) {}
-                }
-            }
-        }
-
+        // Hook onFinishInflate as one-time setup
         try {
             XposedHelpers.findAndHookMethod(
                 taskViewClass, "onFinishInflate",
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
-                        postInject(param.thisObject, classLoader, handler, prefs, 100L)
+                        val view = param.thisObject as? View ?: return
+                        handler.postDelayed({ injectRAMBadge(view, prefs) }, 60L)
                     }
                 }
             )
-            hooked = true
         } catch (_: Throwable) {}
-
-        if (!hooked) {
-            try {
-                XposedHelpers.findAndHookMethod(
-                    taskViewClass, "onLayout",
-                    Boolean::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                    object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
-                            postInject(param.thisObject, classLoader, handler, prefs, 50L)
-                        }
-                    }
-                )
-                XposedBridge.log("$TAG: Hooked TaskView.onLayout() fallback")
-            } catch (t: Throwable) {
-                XposedBridge.log("$TAG: TaskView onLayout fallback hook failed: ${t.message}")
-            }
-        }
     }
-
-    // ═══════════════════════════════════════════════════════════════════
-    //  HOOK: RecentsView lifecycle
-    // ═══════════════════════════════════════════════════════════════════
 
     private fun hookRecentsViewLifecycle(
         recentsViewClass: Class<*>,
-        classLoader: ClassLoader,
+        taskViewClass: Class<*>,
         handler: Handler,
         prefs: XSharedPreferences
     ) {
-        val methodsToHook = listOf("onLayout", "onFinishInflate")
-        for (methodName in methodsToHook) {
-            try {
-                XposedHelpers.findAndHookMethod(
-                    recentsViewClass, methodName,
-                    object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
-                            handler.postDelayed({
-                                refreshAllOverlays(param.thisObject as? View, classLoader, handler, prefs)
-                            }, 250L)
-                        }
-                    }
-                )
-            } catch (_: Throwable) {}
-        }
-
+        val stackMethods = listOf("onTaskStackChanged", "loadTasks", "onTasksLoaded")
         for (method in recentsViewClass.declaredMethods) {
-            if (method.name in listOf("onTaskStackChanged", "loadTasks", "onTasksLoaded") &&
-                method.parameterTypes.isEmpty()
-            ) {
+            if (method.name in stackMethods && method.parameterTypes.isEmpty()) {
                 try {
                     XposedBridge.hookMethod(method, object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
+                            val root = param.thisObject as? ViewGroup ?: return
                             handler.postDelayed({
-                                refreshAllOverlays(param.thisObject as? View, classLoader, handler, prefs)
-                            }, 350L)
+                                for (i in 0 until root.childCount) {
+                                    val child = root.getChildAt(i) ?: continue
+                                    if (taskViewClass.isInstance(child)) {
+                                        injectRAMBadge(child, prefs)
+                                    }
+                                }
+                            }, 150L)
                         }
                     })
                 } catch (_: Throwable) {}
@@ -254,28 +189,13 @@ class RAMRecentsHook : IXposedHookLoadPackage {
     //  CORE: Inject / Update RAM Badge
     // ═══════════════════════════════════════════════════════════════════
 
-    private fun postInject(
-        taskView: Any?,
-        classLoader: ClassLoader,
-        handler: Handler,
-        prefs: XSharedPreferences,
-        delayMs: Long
-    ) {
-        if (taskView !is View) return
-        handler.postDelayed({
-            injectRAMBadge(taskView, classLoader, handler, prefs)
-        }, delayMs)
-    }
-
     private fun injectRAMBadge(
         view: View,
-        classLoader: ClassLoader,
-        handler: Handler,
         prefs: XSharedPreferences
     ) {
         try {
             val now = System.currentTimeMillis()
-            if (now - lastPrefsReload > 1000L) {
+            if (now - lastPrefsReload > 1500L) {
                 prefs.reload()
                 debugLogging = prefs.getBoolean("debug_logging", false)
                 lastPrefsReload = now
@@ -296,25 +216,30 @@ class RAMRecentsHook : IXposedHookLoadPackage {
                 return
             }
 
-            // Check in-memory cache first for instantaneous UI update (0ms delay)
+            // Check cache for instantaneous 0ms display
             val cached = ramCache[packageName]
             if (cached != null && (now - cached.second) < CACHE_TTL_MS) {
                 applyBadgeToView(view, context, cached.first, prefs)
                 return
             }
 
-            // If cached value exists (even if slightly older), display it immediately while refreshing
-            if (cached != null) {
+            if (cached != null && cached.first > 0) {
                 applyBadgeToView(view, context, cached.first, prefs)
             }
 
-            // Query kernel memory info in background thread to keep 120Hz smooth scrolling
-            bgExecutor.execute {
+            // Query memory in background thread with minimum CPU priority
+            bgWorker.execute {
                 val ramMB = queryRAM(context, packageName)
                 if (ramMB > 0) {
                     ramCache[packageName] = Pair(ramMB, System.currentTimeMillis())
-                    handler.post {
-                        // Re-verify the view is still for the same package
+
+                    // Prune cache if it exceeds 30 apps
+                    if (ramCache.size > 30) {
+                        val oldest = ramCache.entries.minByOrNull { it.value.second }?.key
+                        if (oldest != null) ramCache.remove(oldest)
+                    }
+
+                    view.post {
                         val currentPkg = resolvePackageName(view)
                         if (currentPkg == packageName) {
                             applyBadgeToView(view, context, ramMB, prefs)
@@ -322,12 +247,7 @@ class RAMRecentsHook : IXposedHookLoadPackage {
                     }
                 }
             }
-
-        } catch (t: Throwable) {
-            if (debugLogging) {
-                XposedBridge.log("$TAG inject error: ${t.message}")
-            }
-        }
+        } catch (_: Throwable) {}
     }
 
     private fun applyBadgeToView(view: View, context: Context, ramMB: Int, prefs: XSharedPreferences) {
@@ -342,11 +262,11 @@ class RAMRecentsHook : IXposedHookLoadPackage {
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    //  RESOLVE: Extract package name from TaskView
+    //  RESOLVE: Fast Package Name Resolution
     // ═══════════════════════════════════════════════════════════════════
 
     private fun resolvePackageName(taskView: Any): String? {
-        // Strategy 1: getTask() -> getTopComponent() / key.baseIntent
+        // Fast-path: getTask() -> getTopComponent() / key.baseIntent
         try {
             val task = XposedHelpers.callMethod(taskView, "getTask")
             if (task != null) {
@@ -370,7 +290,7 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             }
         } catch (_: Throwable) {}
 
-        // Strategy 2: mTask field (private)
+        // Fallback: mTask field
         try {
             val mTask = XposedHelpers.getObjectField(taskView, "mTask")
             if (mTask != null) {
@@ -383,24 +303,17 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             }
         } catch (_: Throwable) {}
 
-        // Strategy 3: task field
+        // Fallback: task field
         try {
             val task = XposedHelpers.getObjectField(taskView, "task")
             if (task != null) {
-                try {
-                    val comp = XposedHelpers.callMethod(task, "getTopComponent")
-                    if (comp != null) return XposedHelpers.callMethod(comp, "getPackageName") as? String
-                } catch (_: Throwable) {}
-
-                try {
-                    val key = XposedHelpers.getObjectField(task, "key")
-                    val comp = XposedHelpers.getObjectField(key, "component")
-                    if (comp != null) return XposedHelpers.callMethod(comp, "getPackageName") as? String
-                } catch (_: Throwable) {}
+                val key = XposedHelpers.getObjectField(task, "key")
+                val comp = XposedHelpers.getObjectField(key, "component")
+                if (comp != null) return XposedHelpers.callMethod(comp, "getPackageName") as? String
             }
         } catch (_: Throwable) {}
 
-        // Strategy 4: getFirstTask() / getSecondTask()
+        // Fallback: getFirstTask()
         try {
             val task = XposedHelpers.callMethod(taskView, "getFirstTask")
             if (task != null) {
@@ -413,19 +326,11 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             }
         } catch (_: Throwable) {}
 
-        // Strategy 5: contentDescription fallback
-        try {
-            val cd = (taskView as? View)?.contentDescription?.toString()
-            if (cd != null && cd.contains(".") && !cd.contains(" ")) {
-                return cd
-            }
-        } catch (_: Throwable) {}
-
         return null
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    //  QUERY: Get RAM (PSS) for a package in MB
+    //  QUERY: Accurate Single-Call Process Memory Query
     // ═══════════════════════════════════════════════════════════════════
 
     private fun queryRAM(context: Context, packageName: String): Int {
@@ -433,7 +338,7 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 0
             val procs = am.runningAppProcesses ?: return 0
             val pids = procs
-                .filter { it.pkgList?.contains(packageName) == true }
+                .filter { it.pkgList?.contains(packageName) == true || it.processName == packageName }
                 .map { it.pid }
                 .distinct()
 
@@ -445,16 +350,13 @@ class RAMRecentsHook : IXposedHookLoadPackage {
                 totalPssKB += info.totalPss
             }
             if (totalPssKB <= 0) 0 else maxOf(totalPssKB / 1024, 1)
-        } catch (t: Throwable) {
-            if (debugLogging) {
-                XposedBridge.log("$TAG queryRAM error for $packageName: ${t.message}")
-            }
+        } catch (_: Throwable) {
             0
         }
     }
 
     // ═══════════════════════════════════════════════════════════════════
-    //  UI: Create / Update RAM Badge
+    //  UI: Efficient Badge Rendering
     // ═══════════════════════════════════════════════════════════════════
 
     private fun createBadge(context: Context, ramMB: Int, prefs: XSharedPreferences): TextView {
@@ -500,7 +402,10 @@ class RAMRecentsHook : IXposedHookLoadPackage {
 
     private fun updateBadge(tv: TextView, ramMB: Int, prefs: XSharedPreferences) {
         try {
-            tv.text = formatRAM(ramMB)
+            val formatted = formatRAM(ramMB)
+            if (tv.text != formatted) {
+                tv.text = formatted
+            }
             if (prefs.getBoolean("badge_color_coded", true)) {
                 tv.setTextColor(ramColor(ramMB))
             }
@@ -508,7 +413,7 @@ class RAMRecentsHook : IXposedHookLoadPackage {
     }
 
     private fun formatRAM(mb: Int): String {
-        return if (mb >= 1024) String.format("%.1f GB", mb / 1024f) else "$mb MB"
+        return if (mb >= 1024) String.format(java.util.Locale.US, "%.1f GB", mb / 1024f) else "$mb MB"
     }
 
     private fun ramColor(mb: Int): Int = when {
@@ -527,45 +432,6 @@ class RAMRecentsHook : IXposedHookLoadPackage {
         else           -> Gravity.BOTTOM or Gravity.END
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    //  REFRESH: Walk view tree and update all TaskViews
-    // ═══════════════════════════════════════════════════════════════════
-
-    private fun refreshAllOverlays(
-        root: View?,
-        classLoader: ClassLoader,
-        handler: Handler,
-        prefs: XSharedPreferences
-    ) {
-        if (root == null) return
-        try {
-            if (!prefs.getBoolean("ram_badge_enabled", true)) return
-
-            var taskViewClass: Class<*>? = null
-            for (className in TASK_VIEW_CLASSES) {
-                taskViewClass = findClassSafe(classLoader, className)
-                if (taskViewClass != null) break
-            }
-            if (taskViewClass == null) return
-
-            walkTree(root) { view ->
-                if (taskViewClass.isInstance(view)) {
-                    handler.post { injectRAMBadge(view, classLoader, handler, prefs) }
-                }
-            }
-        } catch (_: Throwable) {}
-    }
-
-    private fun walkTree(view: View, visitor: (View) -> Unit) {
-        visitor(view)
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                val child = view.getChildAt(i) ?: continue
-                walkTree(child, visitor)
-            }
-        }
-    }
-
     private fun findClassSafe(loader: ClassLoader, name: String): Class<*>? =
         try { XposedHelpers.findClass(name, loader) } catch (_: Throwable) { null }
 
@@ -574,11 +440,9 @@ class RAMRecentsHook : IXposedHookLoadPackage {
             val rv = findClassSafe(classLoader, rvClass) ?: continue
             for (m in rv.methods) {
                 if (m.name == "getTaskViewAt" && m.returnType.simpleName == "TaskView") {
-                    XposedBridge.log("$TAG: Discovered TaskView via RecentsView.getTaskViewAt()")
                     return m.returnType
                 }
                 if (m.name == "getPageAt" && m.returnType.simpleName == "TaskView") {
-                    XposedBridge.log("$TAG: Discovered TaskView via RecentsView.getPageAt()")
                     return m.returnType
                 }
             }

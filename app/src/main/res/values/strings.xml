@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RAM Recents</string>
-    <string name="action_soft_reboot">Soft Reboot</string>
-    <string name="soft_reboot_title">Soft Reboot</string>
-    <string name="soft_reboot_confirm_message">Are you sure you want to perform a soft reboot?</string>
-    <string name="soft_rebooting">Performing soft reboot...</string>
-    <string name="soft_reboot_failed">Failed to soft reboot. Please grant root permissions.</string>
+    <string name="action_reboot">Reboot Device</string>
+    <string name="reboot_title">Reboot Device</string>
+    <string name="reboot_confirm_message">Are you sure you want to reboot your device?</string>
+    <string name="rebooting">Rebooting device...</string>
+    <string name="reboot_failed">Failed to reboot. Please grant root permissions.</string>
 </resources>
